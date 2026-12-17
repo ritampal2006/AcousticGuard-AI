@@ -7,7 +7,7 @@ const STORAGE_KEYS = {
   API_BASE: "acousticguard_api_base"
 };
 
-let API_BASE = "";
+let API_BASE = "https://acousticguard-ai.onrender.com";
 let activeSensorCoords = [20.2961, 85.8245];
 let activeLocationName = "NH-16 Highway Stretch";
 const beaconDistanceM = 180.0;
@@ -89,7 +89,7 @@ function normalizeApiBase(raw) {
 }
 
 function initApiBase() {
-  const saved = localStorage.getItem(STORAGE_KEYS.API_BASE) || "";
+  const saved = localStorage.getItem(STORAGE_KEYS.API_BASE) || "https://acousticguard-ai.onrender.com";
   API_BASE = normalizeApiBase(saved);
   const input = document.getElementById("apiBaseInput");
   if (input) input.value = API_BASE;
@@ -168,7 +168,7 @@ async function fetchClasses() {
     if (Array.isArray(data.classes)) {
       document.getElementById("classesLoadedTag").textContent = `${data.classes.length} CLASSES`;
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 
 async function fetchEvents() {
@@ -181,7 +181,7 @@ async function fetchEvents() {
       localEvents = data.events;
       renderEventsViews(localEvents, data.total_logged, data.overspeed_count);
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 
 // ==================== UNIVERSAL LEAFLET MAP LOGIC (UNMODIFIED TILES & COORDS) ====================
@@ -372,7 +372,7 @@ map.on("click", async (e) => {
         syncLocationLabels(getBearingDeg());
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 });
 
 async function searchMapLocation() {
