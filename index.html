@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AcousticGuard — Highway Acoustic Telemetry &amp; Village Crossing SOC</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="soc-shell">
+    <!-- TOP NAVIGATION BAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12h3l2.5-6 3.5 12 3-9 2 3h6" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-title">ACOUSTICGUARD</span>
+            <span class="brand-divider">|</span>
+            <span class="brand-sub">CORRIDOR TELEMETRY COMMAND</span>
+          </div>
+        </div>
+
+        <button type="button" class="api-pill demo" id="apiStatusPill" onclick="checkApiHealth(true)" title="Click to refresh GET /health">
+          <span class="pulse-dot"></span>
+          <span id="apiStatusText">CHECKING API...</span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <!-- Backend API URL Quick-Config -->
+        <div class="api-config-group" title="Leave blank to use relative FastAPI paths, or paste Colab Port 8001 URL">
+          <span class="api-config-label">API</span>
+          <input
+            type="text"
+            id="apiBaseInput"
+            class="api-url-input"
+            placeholder="Relative (/) or https://...colab.dev"
+            aria-label="Backend API URL"
+            onkeydown="if(event.key==='Enter') applyApiBaseUrl()"
+          />
+          <button type="button" class="btn-micro" onclick="applyApiBaseUrl()">Connect</button>
+        </div>
+
+        <!-- Theme Toggle: System / Dark / Light -->
+        <div class="theme-switcher" role="group" aria-label="Theme Mode">
+          <button type="button" class="theme-btn" data-theme-choice="system" onclick="setThemeMode('system')" title="Sync with OS theme">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <span>System</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme-choice="dark" onclick="setThemeMode('dark')" title="Dark Command Mode">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <span>Dark</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme-choice="light" onclick="setThemeMode('light')" title="Light Mode">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="5" />
+              <line x1="12" y1="1" x2="12" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="23" />
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+              <line x1="1" y1="12" x2="3" y2="12" />
+              <line x1="21" y1="12" x2="23" y2="12" />
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+            </svg>
+            <span>Light</span>
+          </button>
+        </div>
+
+        <!-- Live Alert Notification Bell (jumps to Incident Log tab) -->
+        <button type="button" class="icon-btn has-badge" id="alertBellBtn" onclick="switchTab('incidents')" title="View Overspeed Alerts in Incident Log">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </svg>
+          <span class="bell-badge" id="overspeedBellCount">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- TOP-LEVEL 3-TAB NAVIGATION BAR -->
+    <nav class="tab-bar" role="tablist" aria-label="AcousticGuard Views">
+      <div class="tab-list">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="command" onclick="switchTab('command')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <rect x="14" y="14" width="7" height="7" rx="1" />
+          </svg>
+          <span>Command Center</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="stress" onclick="switchTab('stress')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9" />
+            <path d="M16 14v6M8 14v6M12 16v6" />
+          </svg>
+          <span>Stress-Test Lab</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="incidents" onclick="switchTab('incidents')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+          <span>Incident Log</span>
+          <span class="tab-count mono" id="tabLogCount">0</span>
+        </button>
+      </div>
+
+      <div class="tab-checkpoint-chip">
+        <span class="chip-dot"></span>
+        <span class="chip-road" id="navRoadLabel">NH-16 Highway Stretch</span>
+        <span class="chip-coords mono" id="navCoordsLabel">20.296100, 85.824500</span>
+      </div>
+    </nav>
+
+    <!-- ==================== TAB 1: COMMAND CENTER ==================== -->
+    <main class="tab-view active" id="tab-command" role="tabpanel">
+      <div class="dashboard-grid">
+        <!-- LEFT COLUMN -->
+        <section class="col-left">
+          <!-- Top Card: System Status -->
+          <article class="panel-card panel-system">
+            <div class="panel-header">
+              <span class="panel-title">SYSTEM STATUS</span>
+              <span class="panel-tag mono" id="classesLoadedTag">3 CLASSES</span>
+            </div>
+            <div class="panel-body system-body">
+              <div class="status-metric-row">
+                <div class="status-label-line">
+                  <span class="status-icon cyan">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    </svg>
+                  </span>
+                  <span>Backend Health</span>
+                  <strong class="mono status-val" id="backendHealthVal">STANDBY</strong>
+                </div>
+                <div class="thin-bar-track">
+                  <div class="thin-bar-fill cyan" id="backendHealthBar" style="width: 100%;"></div>
+                </div>
+              </div>
+
+              <div class="status-kv-inline">
+                <span class="muted-label">Classifier Engine</span>
+                <span class="model-active-badge" id="modelActiveBadge">
+                  <span class="dot-ok"></span>
+                  Random Forest 3-Class
+                </span>
+              </div>
+
+              <div class="status-metric-row">
+                <div class="status-label-line">
+                  <span class="status-icon amber">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                    </svg>
+                  </span>
+                  <span>Signal Reliability</span>
+                  <span class="reliability-pill reliable" id="signalReliabilityBadge">RELIABLE</span>
+                  <strong class="mono status-val" id="snrValueText">SNR 4.90</strong>
+                </div>
+                <div class="thin-bar-track">
+                  <div class="thin-bar-fill amber" id="snrQualityBar" style="width: 82%;"></div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Middle Card: Active Alerts & Sensor Controls -->
+          <article class="panel-card panel-controls">
+            <div class="panel-header">
+              <span class="panel-title">ACTIVE ALERTS &amp; SENSOR CONTROLS</span>
+              <span class="alert-triangle" title="Overspeed Monitoring Active">▲</span>
+            </div>
+            <div class="panel-body controls-body">
+              <div class="alert-counters">
+                <div class="counter-box high">
+                  <span class="counter-label">High Overspeed</span>
+                  <span class="counter-num mono" id="highAlertCount">0</span>
+                </div>
+                <div class="counter-box medium">
+                  <span class="counter-label">Medium Overspeed</span>
+                  <span class="counter-num mono" id="mediumAlertCount">0</span>
+                </div>
+                <div class="counter-box total">
+                  <span class="counter-label">Total Logged</span>
+                  <span class="counter-num mono" id="totalLoggedCount">0</span>
+                </div>
+              </div>
+
+              <div class="input-grid-2">
+                <label class="field-group">
+                  <span class="field-label">Zone Speed Limit (km/h)</span>
+                  <input type="number" id="speedLimitInput" value="40" min="15" max="140" step="5" onchange="updateCorridorGraphics()" />
+                </label>
+                <label class="field-group">
+                  <span class="field-label">Road Heading Angle (°)</span>
+                  <input type="number" id="bearingInput" value="68" min="0" max="360" step="15" onchange="updateCorridorGraphics()" />
+                </label>
+              </div>
+
+              <div class="input-grid-2">
+                <label class="file-drop" for="mic1File">
+                  <span class="field-label">Mic 1 (Entry)</span>
+                  <input type="file" id="mic1File" accept=".wav,.mp3,.m4a,.ogg,audio/*" onchange="handleFilePicked(this, 'mic1Name')" />
+                  <span class="file-name mono" id="mic1Name">Choose .wav/.mp3/.m4a/.ogg</span>
+                </label>
+                <label class="file-drop" for="mic2File">
+                  <span class="field-label">Mic 2 (+2.0m)</span>
+                  <input type="file" id="mic2File" accept=".wav,.mp3,.m4a,.ogg,audio/*" onchange="handleFilePicked(this, 'mic2Name')" />
+                  <span class="file-name mono" id="mic2Name">Choose .wav/.mp3/.m4a/.ogg</span>
+                </label>
+              </div>
+
+              <div class="action-btn-row">
+                <button type="button" class="btn-primary-glow" id="analyzeDualBtn" onclick="analyzeAudioPair()">
+                  Analyze Dual-Mic
+                </button>
+                <button type="button" class="btn-secondary-soc" onclick="runSimulatedDemo()">
+                  Simulate Pass
+                </button>
+              </div>
+              <div class="action-sub-row">
+                <button type="button" class="btn-link-micro" onclick="classifySingleMic()" title="Uses POST /predict-audio with Mic 1 only">
+                  Single-Mic Classify (/predict-audio)
+                </button>
+                <span class="mono sub-status" id="analysisStatusMsg">Ready</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Bottom Card: Dual-Mic Envelope Lag (Δt) -->
+          <article class="panel-card panel-waveform">
+            <div class="panel-header">
+              <span class="panel-title">DUAL-MIC ENVELOPE LAG (Δt)</span>
+              <span class="lag-readout mono" id="lagBadge">Δt: 0.094s · 76.5 km/h</span>
+            </div>
+            <div class="panel-body waveform-body">
+              <div class="waveform-meta">
+                <span class="wf-chip"><i class="dot-cyan"></i> Mic 1 (Entry)</span>
+                <span class="wf-chip"><i class="dot-amber"></i> Mic 2 (+2.0m)</span>
+                <span class="wf-delta mono" id="waveformPeakDelta">Lag Window: 0.0940 s</span>
+              </div>
+              <div class="chart-wrap-waveform">
+                <canvas id="envelopeChart"></canvas>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- CENTER COLUMN -->
+        <section class="col-center">
+          <!-- Top KPI Strip (Shortened labels, zero clipping) -->
+          <div class="kpi-strip">
+            <div class="kpi-tile">
+              <span class="kpi-label">DETECTED SPEED</span>
+              <span class="kpi-value mono" id="kpiSpeedVal">76.5 <small>km/h</small></span>
+              <span class="kpi-sub mono danger" id="kpiSpeedDelta">+36.5 over</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">ZONE LIMIT</span>
+              <span class="kpi-value mono" id="kpiLimitVal">40.0 <small>km/h</small></span>
+              <span class="kpi-sub">Village Zone</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">TDOA DELAY (Δt)</span>
+              <span class="kpi-value mono cyan" id="kpiTdoaVal">0.0940 <small>s</small></span>
+              <span class="kpi-sub">2.0m Spacing</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">CROSSING ETA</span>
+              <span class="kpi-value mono amber" id="kpiEtaVal">8.5 <small>s</small></span>
+              <span class="kpi-sub">180m Beacon</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">MASS MULTIPLIER</span>
+              <span class="kpi-value mono" id="kpiMassVal">1.40x</span>
+              <span class="kpi-sub" id="kpiMassClass">Heavy Vehicle</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">CORR. CONF.</span>
+              <span class="kpi-value mono emerald" id="kpiCorrVal">0.892</span>
+              <span class="kpi-sub" id="kpiCorrStatus">Strong Lock</span>
+            </div>
+          </div>
+
+          <!-- Main Hero Panel: Interactive Leaflet.js Map -->
+          <article class="panel-card panel-map">
+            <div class="panel-header map-panel-header">
+              <span class="panel-title">CORRIDOR DEPLOYMENT MAP · <span class="mono" id="headerRoadTitle">NH-16 Highway Stretch</span></span>
+              <span class="panel-tag mono" id="headerCoordsTag">20.296100, 85.824500</span>
+            </div>
+
+            <div class="map-stage">
+              <div class="map-search-bar">
+                <input
+                  type="text"
+                  id="mapSearchInput"
+                  placeholder="Search any highway, village, or city..."
+                  onkeydown="if(event.key==='Enter') searchMapLocation()"
+                />
+                <button type="button" class="btn-micro" onclick="searchMapLocation()">Go</button>
+              </div>
+
+              <div class="map-hint">Click anywhere on road to deploy Dual-Mic Sensor &amp; 180m Crossing Beacon</div>
+
+              <div id="map"></div>
+
+              <div class="map-floating-bar">
+                <button type="button" class="float-pill" onclick="useMyGPS()">
+                  <span>📍</span><span>Use My Location</span>
+                </button>
+                <button type="button" class="float-pill" onclick="recenterMap()">
+                  <span>🎯</span><span>Center Sensor</span>
+                </button>
+                <button type="button" class="float-pill" onclick="switchTab('stress')">
+                  <span>🌧️</span><span>Stress-Test</span>
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Bottom Strip: Mass Risk Score + 180m Crossing Beacon -->
+          <div class="bottom-risk-beacon-strip">
+            <article class="panel-card strip-risk">
+              <div class="strip-head">
+                <span class="panel-title">MASS RISK</span>
+                <span class="risk-level-badge high" id="riskLevelBadge">HIGH</span>
+              </div>
+              <div class="risk-score-block">
+                <strong class="mono risk-num" id="riskScoreText">8.2 <small>/ 10</small></strong>
+                <div class="risk-excess-sub mono" id="riskEffectiveExcess">+51.1 eff. km/h</div>
+              </div>
+              <div class="risk-track">
+                <div class="risk-fill" id="riskFillBar" style="width: 82%;"></div>
+              </div>
+            </article>
+
+            <article class="panel-card strip-beacon alert" id="beaconStripCard">
+              <div class="strip-head">
+                <span class="panel-title">180M CROSSING BEACON</span>
+                <span class="beacon-state-dot" id="beaconStateTag">TRIGGERED</span>
+              </div>
+              <div class="beacon-banner-content" id="beaconBanner">
+                <span class="beacon-pulse-icon" id="beaconPulseIcon">⚠</span>
+                <span class="beacon-msg" id="beaconText">WARNING: Overspeeding heavy vehicle approaching crossing in 8.5s (77 km/h)</span>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- RIGHT COLUMN -->
+        <section class="col-right">
+          <!-- Top Card: Vehicle Classification Analytics -->
+          <article class="panel-card panel-classification">
+            <div class="panel-header">
+              <span class="panel-title">VEHICLE CLASSIFICATION</span>
+              <span class="panel-tag mono" id="topConfidenceBadge">87% CONF</span>
+            </div>
+            <div class="panel-body classification-body">
+              <div class="class-summary">
+                <div class="top-class-hero">
+                  <div class="vehicle-avatar" id="vehicleAvatar">🚚</div>
+                  <div>
+                    <div class="muted-label">Top Predicted Class</div>
+                    <div class="top-class-name" id="vehicleClassText">Heavy Vehicle</div>
+                  </div>
+                </div>
+                <ul class="class-breakdown-list">
+                  <li>
+                    <span class="cb-label"><i class="cb-dot amber"></i> Heavy Vehicle</span>
+                    <strong class="mono" id="probHeavyText">87.0%</strong>
+                  </li>
+                  <li>
+                    <span class="cb-label"><i class="cb-dot cyan"></i> Car</span>
+                    <strong class="mono" id="probCarText">9.5%</strong>
+                  </li>
+                  <li>
+                    <span class="cb-label"><i class="cb-dot violet"></i> Motorcycle</span>
+                    <strong class="mono" id="probMotoText">3.5%</strong>
+                  </li>
+                </ul>
+              </div>
+              <div class="donut-wrap">
+                <canvas id="classDonutChart"></canvas>
+                <div class="donut-center">
+                  <span class="mono donut-pct" id="donutCenterPct">87%</span>
+                  <span class="donut-sub">MATCH</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Bottom Card: Compact Recent Passes Preview -->
+          <article class="panel-card panel-recent-passes">
+            <div class="panel-header">
+              <span class="panel-title">RECENT PASSES</span>
+              <button type="button" class="btn-view-log" onclick="switchTab('incidents')">
+                View Full Log →
+              </button>
+            </div>
+            <div class="panel-body recent-body">
+              <div class="deployment-strip compact">
+                <div class="deploy-pin-badge">📍</div>
+                <div class="deploy-meta">
+                  <div class="deploy-road" id="activeLocationLabel">NH-16 Highway Stretch</div>
+                  <div class="deploy-coords mono" id="gpsCoordsText">20.296100, 85.824500 · Bearing 68°</div>
+                </div>
+              </div>
+
+              <div class="recent-passes-list" id="recentPassesList">
+                <div class="recent-empty">
+                  No passes logged yet. Upload dual-mic audio or click <strong>Simulate Pass</strong>.
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+      </div>
+    </main>
+
+    <!-- ==================== TAB 2: STRESS-TEST LAB ==================== -->
+    <main class="tab-view" id="tab-stress" role="tabpanel">
+      <div class="stress-lab-grid">
+        <!-- Left Card: Noise Injection & Honest Failure Benchmark -->
+        <article class="panel-card lab-benchmark-card">
+          <div class="panel-header">
+            <span class="panel-title">HONEST STRESS-TEST BENCHMARK</span>
+            <span class="panel-tag mono" id="stressStatusBadge">READY</span>
+          </div>
+          <div class="panel-body lab-body">
+            <p class="lab-intro">
+              Inject synthetic Gaussian rain/wind noise into a pass-by recording at a fixed <strong>75.0 km/h</strong> ground-truth speed
+              to measure TDoA speed error degradation and honest failure thresholds via <code>POST /stress-test</code>.
+            </p>
+
+            <div class="deployment-strip">
+              <div class="deploy-pin-badge">📍</div>
+              <div class="deploy-meta">
+                <div class="deploy-road" id="labRoadLabel">NH-16 Highway Stretch</div>
+                <div class="deploy-coords mono" id="labCoordsText">20.296100, 85.824500 · Mic Spacing 2.0m</div>
+              </div>
+            </div>
+
+            <div class="lab-slider-panel">
+              <div class="slider-header-row">
+                <label class="field-label" for="noiseSlider">Rain / Wind Noise Injection (Gaussian σ)</label>
+                <strong class="mono noise-readout" id="noiseValLabel">0.05 (Normal/Rain)</strong>
+              </div>
+              <input
+                type="range"
+                id="noiseSlider"
+                min="0.01"
+                max="0.20"
+                step="0.01"
+                value="0.05"
+                oninput="updateNoiseLabel(this.value)"
+              />
+              <div class="slider-ticks mono">
+                <span>0.01 Clean</span>
+                <span>0.07 Moderate Rain</span>
+                <span>0.13+ Heavy Storm</span>
+                <span>0.20 Extreme</span>
+              </div>
+            </div>
+
+            <div class="stress-upload-row lab-upload">
+              <label class="file-drop" for="stressFile">
+                <span class="field-label">Test Audio File (.wav, .mp3, .m4a, .ogg)</span>
+                <input type="file" id="stressFile" accept=".wav,.mp3,.m4a,.ogg,audio/*" onchange="handleFilePicked(this, 'stressFileName')" />
+                <span class="file-name mono" id="stressFileName">Select audio file (or run preview without file)</span>
+              </label>
+              <button type="button" class="btn-primary-glow lab-run-btn" id="runStressBtn" onclick="runStressTest()">
+                Run Stress Benchmark
+              </button>
+            </div>
+
+            <!-- Spacious Ground Truth vs Estimated vs Error Cards -->
+            <div class="stress-result-grid lab-metrics">
+              <div class="sr-cell large">
+                <span>GROUND TRUTH SPEED</span>
+                <strong class="mono" id="srTruth">75.0 km/h</strong>
+                <small class="muted-label">Simulated 2.0m Pass</small>
+              </div>
+              <div class="sr-cell large">
+                <span>ESTIMATED SPEED</span>
+                <strong class="mono cyan" id="srEstimated">73.8 km/h</strong>
+                <small class="muted-label" id="srClassInfo">Baseline Reference</small>
+              </div>
+              <div class="sr-cell large">
+                <span>ABSOLUTE ERROR</span>
+                <strong class="mono emerald" id="srError">±1.2 km/h</strong>
+                <small class="muted-label" id="srPctError">1.6% error</small>
+              </div>
+            </div>
+
+            <div class="stress-flags-box lab-flags" id="stressFlagsBox">
+              <span class="flag-ok">● RELIABLE · Within safe SNR tolerance (Upload audio for live /stress-test)</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Right Card: Large Mel-Spectrogram / Frequency Band Preview -->
+        <article class="panel-card lab-spectro-card">
+          <div class="panel-header">
+            <span class="panel-title">MEL-SPECTROGRAM</span>
+            <span class="panel-tag mono" id="spectroMetaTag">64 Mel · 16kHz</span>
+          </div>
+          <div class="panel-body lab-spectro-body">
+            <div class="spectro-legend-bar">
+              <span class="muted-label" id="spectroSourceLabel">Source: Latest Pass-By Acoustic Signature (spectrogram_preview)</span>
+              <div class="thermal-scale">
+                <span>Low dB</span>
+                <span class="thermal-gradient"></span>
+                <span>Peak dB</span>
+              </div>
+            </div>
+
+            <div class="lab-spectro-stage">
+              <div class="freq-axis mono">
+                <span>8.0 kHz</span>
+                <span>2.0 kHz</span>
+                <span>500 Hz</span>
+                <span>100 Hz</span>
+              </div>
+              <div class="spectro-canvas-wrap large">
+                <canvas id="spectrogramCanvas" width="192" height="64"></canvas>
+              </div>
+            </div>
+
+            <div class="spectro-footer-notes">
+              <div class="note-pill">
+                <strong>Bandpass Filter:</strong> <span class="mono">100 Hz – 2000 Hz</span> (strips wind rumble &amp; high-pitch horns)
+              </div>
+              <div class="note-pill">
+                <strong>Feature Matrix:</strong> <span class="mono">64 Mel Bands × 5s @ 16 kHz</span> (downsampled 32×64 preview)
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <!-- ==================== TAB 3: INCIDENT LOG ==================== -->
+    <main class="tab-view" id="tab-incidents" role="tabpanel">
+      <div class="incidents-shell">
+        <div class="incidents-toolbar panel-card">
+          <div class="toolbar-stats">
+            <div class="t-stat">
+              <span>TOTAL LOGGED</span>
+              <strong class="mono cyan" id="logTabTotal">0</strong>
+            </div>
+            <div class="t-stat">
+              <span>OVERSPEED TRIGGERED</span>
+              <strong class="mono red" id="logTabOverspeed">0</strong>
+            </div>
+            <div class="t-stat">
+              <span>HIGH RISK</span>
+              <strong class="mono red" id="logTabHigh">0</strong>
+            </div>
+            <div class="t-stat">
+              <span>MEDIUM RISK</span>
+              <strong class="mono amber" id="logTabMedium">0</strong>
+            </div>
+          </div>
+
+          <div class="toolbar-actions">
+            <button type="button" class="btn-secondary-soc" onclick="fetchEvents()">
+              ↻ Sync GET /events
+            </button>
+            <button type="button" class="btn-primary-glow" onclick="switchTab('command')">
+              ← Back to Command Center
+            </button>
+          </div>
+        </div>
+
+        <article class="panel-card incidents-table-card">
+          <div class="panel-header">
+            <span class="panel-title">FULL CORRIDOR INCIDENT &amp; VIOLATION LOG</span>
+            <span class="panel-tag mono" id="eventsCountTag">0 LOGGED</span>
+          </div>
+          <div class="events-table-wrap full-page">
+            <table class="events-table full">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Location</th>
+                  <th>GPS Coordinates</th>
+                  <th>Vehicle Class</th>
+                  <th>Confidence</th>
+                  <th>Speed vs. Limit</th>
+                  <th>Risk Level</th>
+                  <th>ETA (180m)</th>
+                  <th>Beacon Trigger</th>
+                </tr>
+              </thead>
+              <tbody id="eventsTableBody">
+                <tr class="empty-row">
+                  <td colspan="9">No passes analyzed yet. Upload audio in Command Center or click Simulate Pass.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </main>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
